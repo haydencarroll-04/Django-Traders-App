@@ -505,29 +505,99 @@ def _similarity_details(company_name):
 
 def customers_like_this_one(customer, arguments):
     """
-    TODO (Assignment 4, ML): the products bought by the customers whose orders are most like
-    this customer's, that this customer has not bought yet. The Customers Like You card
-    (views/customers.py) shows this result to a customer: similar_customers.suggestions_for
-    already returns the product,
-    how many of the most similar customers bought it (bought_by, out of neighbours) and how
-    many of all customers did (overall). Name no other customer in the answer. Pass
-    details=_similarity_details(customer.company_name) to ToolResult so the answer's
-    "Under the hood" table shows how similar the compared customers were.
+    Employee tool (machine learning, unsupervised): the products bought by the customers whose orders are most like
+    this customer's that this customer has not bought yet. It is the Customers Like You card (views/customers.py)
+    worded for an employee. similar_customers.suggestions_for compares customers by cosine similarity and returns,
+    for each product, how many of the most similar customers bought it and the percent of all customers who did.
+    The page's customer is the only person this tool looks at; the similar customers are never named.
     """
-    return ToolResult("This tool is not built yet. It is your job in Assignment 4.")
+    everyone = recommendations.all_order_lines()
+    if customer.company_name not in set(everyone["customer_name"]):
+        return ToolResult("This customer has no placed orders yet, so there are no similar customers to compare with.")
+    found = similar_customers.suggestions_for(
+        customer.company_name, everyone, recommendations.on_sale_names(), top=arguments["count"]
+    )
+    if found.empty:
+        return ToolResult(
+            "Nothing to suggest from similar customers: this customer has already bought every product that the "
+            f"customers most like them buy, or fewer than {similar_customers.MIN_CUSTOMERS} of those customers bought it."
+        )
+    neighbours = int(found["neighbours"].iloc[0])
+    return ToolResult(
+        f"Here are {len(found)} {'product' if len(found) == 1 else 'products'} that the {neighbours} customers most like this "
+        "one have bought and this customer has not, found by comparing which products each customer orders. "
+        "Most customers buy most products, so many rows tie on how many similar customers bought them; ties are "
+        "ordered by the product fewer customers bought overall, because that says more about this group. "
+        f"Only products that at least {similar_customers.MIN_CUSTOMERS} of the similar customers bought are shown, and none "
+        "of those customers is named. Treat each row as a pattern to try in the conversation, not as something "
+        "this customer will want.",
+        columns=[("Product", "text"), ("Similar customers who bought it", "text"), ("All customers who bought it, %", "number")],
+        rows=[
+            [row["product_name"], f"{row['bought_by']} of {row['neighbours']}", int(row["overall"])]
+            for _, row in found.iterrows()
+        ],
+        details=_similarity_details(customer.company_name),
+    )
+
+
+# region [WHY] a customer needs MIN_SLOWING_ORDERS orders to have a rhythm
+# Five orders give four gaps, enough for the middle gap (the median) to mean something. This is the same idea
+# as MIN_ORDERS in buy_again.py, which asks it of one product; here it is asked of a whole customer, so the bar is higher.
+# endregion
+MIN_SLOWING_ORDERS = 5
+# How many of the most overdue customers the table shows.
+SLOWING_SHOWN = 10
 
 
 def slowing_customers(customer, arguments):
     """
-    TODO (Assignment 4, rule): the customers who have not ordered for much longer than their own usual
-    gap. Follow the steps of purchase_rhythm in buy_again.py, but for whole customers instead of one
-    customer's products: every placed order line (recommendations.all_order_lines), one row per order,
-    the days between each customer's orders, the median of those days (their usual gap), the days since
-    their last order measured from buy_again.latest_order_date(), and how many usual gaps that is. Keep
-    customers with at least 5 orders and a gap above zero, and at least arguments["gaps"] gaps overdue;
-    show the 10 most overdue. This tool looks across customers, so the page's customer is not used.
+    Employee tool (a rule, no model): the customers who have not ordered for at least arguments["gaps"] of their own
+    usual gaps. It follows purchase_rhythm in buy_again.py, but asks the question of whole customers instead of one
+    customer's products: the usual gap is the median number of days between a customer's orders, and the days since the
+    last order are counted from the newest order in the data (buy_again.latest_order_date), not from today. This tool
+    looks across customers, so the page's customer is not used. Employees work with customers, so it may name them.
     """
-    return ToolResult("This tool is not built yet. It is your job in Assignment 4.")
+    everyone = recommendations.all_order_lines()
+    if everyone.empty:
+        return ToolResult("There are no placed orders yet, so no customer has an order rhythm.")
+    as_of = buy_again.latest_order_date()
+
+    # One row per order, then each customer's orders in date order.
+    orders = everyone[["order_id", "customer_name", "order_date"]].drop_duplicates("order_id").sort_values(["customer_name", "order_date"])
+    # The days between each customer's consecutive orders. The first order of each customer has no gap before it.
+    orders["gap_days"] = orders.groupby("customer_name")["order_date"].diff().dt.days
+    rhythm = orders.groupby("customer_name").agg(
+        orders=("order_id", "count"),
+        # The median gap, not the average: one unusually long gap does not drag it up.
+        usual_days=("gap_days", "median"),
+        last_ordered=("order_date", "max"),
+    ).reset_index()
+    rhythm["days_since"] = (as_of - rhythm["last_ordered"]).dt.days
+
+    # A rhythm needs enough orders and a gap above zero (a customer who always orders on the same day has none).
+    rhythm = rhythm[(rhythm["orders"] >= MIN_SLOWING_ORDERS) & (rhythm["usual_days"] > 0)].copy()
+    rhythm["overdue"] = rhythm["days_since"] / rhythm["usual_days"]
+    overdue = rhythm[rhythm["overdue"] >= arguments["gaps"]].sort_values("overdue", ascending=False)
+    if overdue.empty:
+        return ToolResult(
+            f"No customer with at least {MIN_SLOWING_ORDERS} orders is {arguments['gaps']:g} or more of their usual gaps past "
+            f"their last order, measured from the newest order in the data ({as_of:%B %-d, %Y}). Try a smaller number of gaps."
+        )
+    shown = overdue.head(SLOWING_SHOWN)
+    return ToolResult(
+        f"{len(overdue)} {'customer is' if len(overdue) == 1 else 'customers are'} at least {arguments['gaps']:g} of their own "
+        f"usual gaps past their last order; the {len(shown)} most overdue {'is' if len(shown) == 1 else 'are'} shown. "
+        "A customer's usual gap is the median number of days between their orders, and days are counted from the newest "
+        f"order in the data ({as_of:%B %-d, %Y}), not from today. Only customers with at least {MIN_SLOWING_ORDERS} orders "
+        "and a usual gap above zero are counted. The usual gap is a guide to who might be worth a call, not a forecast "
+        "that anyone has stopped buying.",
+        columns=[("Customer", "text"), ("Orders", "number"), ("Usual days between", "number"),
+                 ("Days since last", "number"), ("Gaps overdue", "number")],
+        rows=[
+            [row["customer_name"], int(row["orders"]), round(row["usual_days"]), int(row["days_since"]), round(row["overdue"], 1)]
+            for _, row in shown.iterrows()
+        ],
+    )
 
 
 def prepare_me_for_a_call(customer, arguments):

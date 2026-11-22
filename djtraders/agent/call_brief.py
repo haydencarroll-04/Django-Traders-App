@@ -14,16 +14,26 @@ writer.py, and ANSWER_INSTRUCTIONS in planner.py.
 from . import planner
 from .tools import ToolResult
 
-# TODO (Assignment 4): the instructions for the model, in plain English. Say who reads the brief (an
-# employee about to phone this customer), what it contains, how long it may be, and the rules the
-# customer-side instructions use (only facts from the tools, no number or product name that is not in
-# them, no arithmetic). The customer-side tools say "your orders": say what "you" means in a tool result.
-CALL_BRIEF_INSTRUCTIONS = ""
+# The instructions for the model: who reads the brief, what it contains, how long it is, and the rules.
+CALL_BRIEF_INSTRUCTIONS = (
+    "You prepare short call briefs for an employee of a wholesale food company before they phone a customer. "
+    "Call the tools you need to learn about this customer, then write the brief from what the tools returned. "
+    "The brief covers what the customer has bought lately, what is due to be reordered, which products to "
+    "suggest and why, and anything unusual. "
+    "Use only the facts the tools returned. Do not use any number or product name that is not in them, and do "
+    "not do arithmetic of your own. "
+    "Write at most 120 words in three short paragraphs, in plain sentences with no lists, headings or bold."
+)
 
-# TODO (Assignment 4): the names of the tools the model may call, for example "my_recent_orders".
-# Include your customers_like_this_one and suggest_for_customer; leave out tools that do not belong in a
-# brief about one customer.
-CALL_BRIEF_TOOLS = []
+# The tools the model may call, by name. The loop stops asking after MAX_TOOL_CALLS (5) calls, so each tool
+# here has to earn its place.
+CALL_BRIEF_TOOLS = [
+    "my_recent_orders",
+    "buy_again",
+    "customers_like_this_one",
+    "suggest_for_customer",
+    "unusual_orders",
+]
 
 # The question sent with the instructions when the button is pressed.
 CALL_BRIEF_QUESTION = "Prepare me for a call with this customer."
