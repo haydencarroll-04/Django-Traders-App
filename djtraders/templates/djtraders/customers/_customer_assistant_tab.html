@@ -3,6 +3,13 @@
     <div class="col-lg-5 order-lg-2">
         {% include "djtraders/customers/_customer_assistant_question_box.html" %}
         <div id="ask-answer" class="mt-3" aria-live="polite"></div>
+        {# The loader ShowWorking (agent.js) copies into #ask-answer while the server works: an animated loader (pure CSS, .dt-loader in DjangoTraders.css) and a few words that a screen reader announces. #}
+        <template id="ask-loader-template">
+            <div class="dt-card dt-ask-working dt-ask-working-{{ role }}" role="status">
+                <span class="dt-loader" aria-hidden="true"></span>
+                <span class="dt-ask-working-text">The assistant is working…</span>
+            </div>
+        </template>
     </div>
     <div class="col-lg-4 order-lg-3">
         <div id="ask-pipeline">

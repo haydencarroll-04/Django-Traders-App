@@ -668,11 +668,11 @@ TOOL_LIST = [
          [Argument("gaps", "float", "How many usual gaps overdue, 1 to 5.", default=2.0, minimum=1, maximum=5)],
          ["slowing down", "slowing", "not ordered", "lapsed", "stopped ordering", "who to contact", "who should i call", "going quiet"],
          "Which customers are slowing down?", slowing_customers,
-         label="Slowing customers", method="A rule on order dates. No model.", where="agent/tools.py, slowing_customers() (yours to write; purchase_rhythm() in buy_again.py is the same idea)", icon="fa-user-clock", roles=("employee",)),
+         label="Slowing customers", method="A rule on order dates. No model.", where="agent/tools.py, slowing_customers(). buy_again.py, purchase_rhythm() is the same idea for one customer's products", icon="fa-user-clock", roles=("employee",)),
     Tool("prepare_me_for_a_call", "A short brief about this customer for an employee about to phone them, written by the language model from the tools it calls.", "agent", [],
          ["prepare me for a call", "call brief", "before i call", "brief me", "prepare for a call", "phone this customer", "get ready for a call"],
          "Prepare me for a call with this customer.", prepare_me_for_a_call,
-         label="Prepare me for a call", method="The agent (AI): a language model calls tools and writes; the code checks its text.", where="agent/call_brief.py (yours to write) and planner.py, answer_with_tools(). Search [CONCEPT] tool calling and [CONCEPT] grounded generation", icon="fa-phone", roles=("employee",)),
+         label="Prepare me for a call", method="The agent (AI): a language model calls tools and writes; the code checks its text.", where="agent/call_brief.py and planner.py, answer_with_tools(). Search [CONCEPT] tool calling and [CONCEPT] grounded generation", icon="fa-phone", roles=("employee",)),
 ]
 
 

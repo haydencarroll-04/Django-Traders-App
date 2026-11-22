@@ -19,6 +19,9 @@ function ActivateAskBox($pane) {
         return;
     }
 
+    // What the loader says while the call brief is being written (it calls several tools, so it is the slowest answer).
+    const BRIEF_WORKING = "Preparing the brief…";
+
     /**
      * The reply holds two slots: the Answer card goes into #ask-answer (middle) and the pipeline card
      * into #ask-pipeline (right). The reply is parsed with scripts kept, so a chart's script still runs
@@ -32,26 +35,31 @@ function ActivateAskBox($pane) {
     }
 
     /**
-     * Shows a plain line in the Answer card while the server works: with a language model an answer can take
-     * from a second to half a minute. ShowAnswer or ShowAskError replaces it.
+     * Shows the loader in the Answer card while the server works: with a language model an answer can take
+     * from a second to half a minute. The markup is the <template id="ask-loader-template"> in the Ask tab
+     * partial and its CSS is .dt-loader in DjangoTraders.css; message is the few words beside the animation
+     * that a screen reader announces. ShowAnswer or ShowAskError replaces the loader, so it never stays.
+     * @param {string} [message] - what to say while waiting; "The assistant is working…" when left out
      */
-    function ShowWorking() {
+    function ShowWorking(message) {
+        const $loader = $($.parseHTML($pane.find("#ask-loader-template").html().trim()));
+        if (message) {
+            $loader.find(".dt-ask-working-text").text(message);
+        }
         $pane.find("#ask-error").text("");
-        $pane.find("#ask-answer").empty().append(
-            $("<div>").addClass("dt-card dt-ask-working").attr("role", "status").text("The assistant is working…")
-        );
+        $pane.find("#ask-answer").empty().append($loader);
     }
 
     /** Clears the working line and shows the server's message under the box (a 400) or a fallback when it cannot be reached. */
     function ShowAskError(xhr) {
         $pane.find("#ask-answer").empty();
-        $pane.find("#ask-error").text(xhr.responseText || "Could not reach the assistant.");
+        $pane.find("#ask-error").text(xhr.status === 400 && xhr.responseText ? xhr.responseText : "Could not reach the assistant.");
     }
 
     /** Posts the typed question, with the CSRF token the form carries. */
     function HandleAskSubmit(event) {
         event.preventDefault();
-        ShowWorking();
+        ShowWorking(/\b(brief|prepare me)\b/i.test($pane.find("#ask-question").val()) ? BRIEF_WORKING : undefined);
         $.post($form.attr("action"), $form.serialize())
             .done(ShowAnswer)
             .fail(ShowAskError);
@@ -64,7 +72,7 @@ function ActivateAskBox($pane) {
      */
     function HandleToolClick() {
         const $button = $(this);
-        ShowWorking();
+        ShowWorking($button.data("tool") === "prepare_me_for_a_call" ? BRIEF_WORKING : undefined);
         $.post($button.data("url"), {
             tool: $button.data("tool"),
             example: $button.closest("li").find(".ask-example").data("example") || "",

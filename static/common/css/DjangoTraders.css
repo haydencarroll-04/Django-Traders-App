@@ -543,10 +543,52 @@ td form + form {
   margin-bottom: 0;
 }
 
-/* The plain line shown while the assistant works (a loader of your own can replace it). */
+/* The loader shown in the Answer card while the assistant works (markup: the #ask-loader-template in
+   _customer_assistant_tab.html; agent.js, ShowWorking, copies it in and the answer or an error replaces it).
+   The animation is a pure-CSS loader in the style of css-loaders.com: three bars that rise and fall in turn,
+   drawn with one element and three background gradients. It is colored by the side of the app that is asking. */
 .dt-ask-working {
-  color: #555;
+  --dt-loader-color: var(--dt-customer);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--dt-customer-dark);
+}
+
+.dt-ask-working-employee {
+  --dt-loader-color: var(--dt-employee);
+  color: var(--dt-employee-dark);
+}
+
+.dt-ask-working-text {
   font-style: italic;
+}
+
+.dt-loader {
+  flex: none;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  --dt-loader-bar: no-repeat linear-gradient(var(--dt-loader-color) 0 0);
+  background:
+    var(--dt-loader-bar) 0% 50%,
+    var(--dt-loader-bar) 50% 50%,
+    var(--dt-loader-bar) 100% 50%;
+  background-size: 20% 100%;
+  animation: dt-loader-bars 1s infinite linear;
+}
+
+@keyframes dt-loader-bars {
+  20% { background-position: 0% 0%, 50% 50%, 100% 50%; }
+  40% { background-position: 0% 100%, 50% 0%, 100% 50%; }
+  60% { background-position: 0% 50%, 50% 100%, 100% 0%; }
+  80% { background-position: 0% 50%, 50% 50%, 100% 100%; }
+}
+
+/* Visitors who ask their device for less motion get a slower animation. */
+@media (prefers-reduced-motion: reduce) {
+  .dt-loader {
+    animation-duration: 3s;
+  }
 }
 
 /* Who did each stage of an answer: you, the AI (the language model) or our code. */
