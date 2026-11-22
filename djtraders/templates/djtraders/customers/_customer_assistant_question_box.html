@@ -2,12 +2,14 @@
 <div class="dt-card">
     <h5 class="dt-card-title">Ask the Assistant</h5>
 
-    <form id="ask-form" method="post" action="{% url 'djtraders:customer_ask_answer' customer.customer_id %}">
+    <form id="ask-form" method="post" action="{% if role == "supplier" %}{% url 'djtraders:supplier_ask_answer' customer.supplier_id %}{% else %}{% url 'djtraders:customer_ask_answer' customer.customer_id %}{% endif %}">
         {% csrf_token %}
         <label for="ask-question" class="form-label">
             {% if role == "employee" %}
                 Ask about {{ customer.company_name }}. 
                 "You" and "your" in the answers mean this customer.
+            {% elif role == "supplier" %}
+                Ask about your own products and who buys them, or try an example from the list.
             {% else %}
             Ask about your own orders, or try an example from the list.
             {% endif %}
@@ -30,14 +32,16 @@
             The assistant keeps track of your last {{ history_length }} questions on a rotating basis, so you can ask a follow-up.
         </div>
         <button type="button" id="ask-new" class="btn btn-sm dt-btn-secondary-customer dt-hover-shadow flex-shrink-0"
-                data-url="{% url 'djtraders:customer_ask_new' customer.customer_id %}" title="Forget the earlier questions and start over">
+                data-url="{% if role == "supplier" %}{% url 'djtraders:supplier_ask_new' customer.supplier_id %}{% else %}{% url 'djtraders:customer_ask_new' customer.customer_id %}{% endif %}" title="Forget the earlier questions and start over">
             <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i>New conversation
         </button>
     </div>
     <div class="dt-subtle mt-2">
         The assistant uses the tools your question needs, or the one you click, and shows every stage
         of the process.
-        {% if role != "employee" %} 
+        {% if role == "supplier" %}
+            It can only see the order lines for your own products.
+        {% elif role != "employee" %}
             It can only see your own orders.
         {% endif %}
     </div>

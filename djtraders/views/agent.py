@@ -19,8 +19,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
 
 from ..agent import HISTORY_LENGTH, MAX_QUESTION_LENGTH, answer_button, answer_question, tools, write_about
-from ..models import Customer, Product
-from .access import customer_access_denied
+from ..models import Customer, Product, Supplier
+from .access import customer_access_denied, supplier_ask_denied
 
 
 def history_key(customer_id, request):
@@ -40,8 +40,10 @@ def voice_outcome(outcome, customer, role):
 
 
 def asking_role(request):
-    """"employee" when an employee is logged in, otherwise "customer": the role whose tools the assistant may use."""
-    return "employee" if request.session.get("current_user") else "customer"
+    """"employee" when an employee is logged in, "supplier" when a supplier is, otherwise "customer": the role whose tools the assistant may use."""
+    if request.session.get("current_user"):
+        return "employee"
+    return "supplier" if request.session.get("supplier_id") else "customer"
 
 
 # region Ask tab (on the Customer Detail page)
@@ -144,6 +146,72 @@ def customer_ask_new(request, customer_id):
         return HttpResponse(status=405)
     request.session.pop(history_key(customer_id, request), None)
     return HttpResponse(status=204)
+
+
+# region Supplier Ask tab (on the Supplier page)
+# The same assistant for a supplier: the session's supplier is the subject, the role is "supplier", and only the
+# supplier tools are offered (tools.enabled_tools). Only that supplier's own login may use it; an employee who opens a
+# supplier's page does not get the tab. The templates are the customer ones, where "customer" stands for whoever the
+# page is about, here the Supplier; they choose the supplier URLs by role.
+def supplier_ask(request, supplier_id):
+    """Ask tab on the supplier page: the question box and the menu of supplier tools. Opening it starts a new conversation."""
+    if supplier_ask_denied(request, supplier_id):
+        return HttpResponse(status=403)
+    supplier = get_object_or_404(Supplier, pk=supplier_id)
+    request.session.pop(history_key(supplier_id, request), None)
+    menu = tools.enabled_tools("supplier")
+    context = {
+        "customer": supplier,
+        "history_length": HISTORY_LENGTH,
+        "menu": menu,
+        "tool_groups": tools.tool_groups(menu),
+        "role": "supplier",
+        "max_length": MAX_QUESTION_LENGTH,
+    }
+    return render(request, "djtraders/customers/_customer_assistant_tab.html", context)
+
+
+def supplier_ask_answer(request, supplier_id):
+    """A typed question or a button on the supplier's Ask tab, answered as the supplier role (POST only, like customer_ask_answer)."""
+    if supplier_ask_denied(request, supplier_id):
+        return HttpResponse(status=403)
+    if request.method != "POST":
+        return HttpResponse(status=405)
+    supplier = get_object_or_404(Supplier, pk=supplier_id)
+
+    if request.POST.get("tool"):
+        tool_name = request.POST["tool"]
+        raw = {key[4:]: value.strip() for key, value in request.POST.items() if key.startswith("arg_")}
+        outcome = answer_button(supplier, tool_name, "supplier", raw)
+        example = request.POST.get("example", "").strip()[:MAX_QUESTION_LENGTH]
+        label = f"Run {tool_name}: \"{example}\"" if example and not raw else f"({'form' if raw else 'button'}) {tool_name}"
+        outcome.update({"customer": supplier, "question": label, "role": "supplier"})
+        return render(request, "djtraders/customers/_customer_assistant_answer.html", outcome)
+
+    question = request.POST.get("question", "").strip()
+    if not question:
+        return HttpResponse("Type a question first.", status=400)
+    if len(question) > MAX_QUESTION_LENGTH:
+        return HttpResponse(f"Keep the question under {MAX_QUESTION_LENGTH} characters.", status=400)
+
+    key = history_key(supplier_id, request)
+    history = request.session.get(key, [])
+    outcome = answer_question(supplier, question, "supplier", history)
+    if outcome.get("agent") and outcome["agent"].get("text"):
+        request.session[key] = (history + [{"question": question, "answer": outcome["agent"]["text"]}])[-HISTORY_LENGTH:]
+    outcome.update({"customer": supplier, "question": question, "role": "supplier", "history_used": len(history)})
+    return render(request, "djtraders/customers/_customer_assistant_answer.html", outcome)
+
+
+def supplier_ask_new(request, supplier_id):
+    """New conversation on the supplier's Ask tab: forgets the earlier questions. POST only."""
+    if supplier_ask_denied(request, supplier_id):
+        return HttpResponse(status=403)
+    if request.method != "POST":
+        return HttpResponse(status=405)
+    request.session.pop(history_key(supplier_id, request), None)
+    return HttpResponse(status=204)
+# endregion
 
 
 def customer_ask_confirm(request, customer_id):

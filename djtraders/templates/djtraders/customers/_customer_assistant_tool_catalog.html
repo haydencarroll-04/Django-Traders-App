@@ -21,7 +21,9 @@ Tools the Assistant May Use
                                 {% if tool.learning %}
                                     <span class="badge text-bg-success">{{ tool.learning }}</span>
                                 {% endif %}
-                                {% if "customer" not in tool.roles %}
+                                {% if "supplier" in tool.roles %}
+                                    <span class="badge text-bg-info" title="Only a supplier can use this tool">supplier only</span>
+                                {% elif "customer" not in tool.roles %}
                                     <span class="badge text-bg-info" title="Only an employee can use this tool">employee only</span>
                                 {% endif %}
                             </div>
@@ -37,7 +39,7 @@ Tools the Assistant May Use
                             {% if not tool.needs_input %}
                                 <button type="button" class="btn btn-sm dt-btn-secondary-customer dt-hover-shadow ask-tool mt-1"
                                         data-tool="{{ tool.name }}"
-                                        data-url="{% url 'djtraders:customer_ask_answer' customer.customer_id %}"
+                                        data-url="{% if role == "supplier" %}{% url 'djtraders:supplier_ask_answer' customer.supplier_id %}{% else %}{% url 'djtraders:customer_ask_answer' customer.customer_id %}{% endif %}"
                                         title="Run {{ tool.name }} with its default arguments">
                                     <i class="fa-solid fa-play me-1" aria-hidden="true"></i>Run
                                 </button>

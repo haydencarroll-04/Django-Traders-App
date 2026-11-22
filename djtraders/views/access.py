@@ -46,6 +46,11 @@ def supplier_access_denied(request, supplier_id):
     return request.session.get("supplier_id") != supplier_id
 
 
+def supplier_ask_denied(request, supplier_id):
+    """True unless the session is that supplier's own login. Stricter than supplier_access_denied: an employee is refused too, because the supplier assistant answers as the supplier and only a supplier may use its tools."""
+    return request.session.get("supplier_id") != supplier_id
+
+
 def employee_access_denied(request, employee_id):
     """True unless a logged-in employee views their own page or is a manager (Employee.is_manager)."""
     viewer_id = request.session.get("current_user")

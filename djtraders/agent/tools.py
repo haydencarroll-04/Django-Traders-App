@@ -50,6 +50,8 @@ TOOLS_ON = {
     "customers_like_this_one": True,
     "slowing_customers": True,
     "prepare_me_for_a_call": True,
+    "customers_who_buy_my_products": True,
+    "my_product_sales": True,
     "forecast_my_spending": True,
     "my_segment": True,
     "unusual_orders": True,
@@ -666,6 +668,67 @@ def prepare_me_for_a_call(customer, arguments, role="customer"):
 # endregion
 
 
+# region Supplier tools
+# A supplier is a company that sells us products, with its own login. The asking role is "supplier" when the session
+# holds a supplier (views/agent.py), and the tool receives that Supplier where a customer tool receives a Customer.
+# Every query starts from Supplier._order_lines_frame(), which is already limited to this supplier's own products, so no
+# tool here can reach another supplier's lines. Between businesses a supplier may see which customers bought its products.
+def customers_who_buy_my_products(supplier, arguments, role="supplier"):
+    """
+    Supplier tool: the customers who bought this supplier's products, most revenue first, each with the number of
+    orders, the revenue and the average discount on those order lines. Revenue is unit price times quantity times
+    one minus the discount, on placed orders only. The average discount is the mean of the discount on each line of
+    this supplier's products, so a supplier can see whether price is behind a customer's buying. Only this supplier's
+    lines are counted; the rest of each customer's orders belongs to other suppliers and is never read.
+    """
+    frame = supplier._order_lines_frame()
+    if frame.empty:
+        return ToolResult("None of your products has been ordered yet, so there are no customers to show.")
+    by_customer = (
+        frame.groupby("customer_name")
+        .agg(orders=("order_id", "nunique"), revenue=("revenue", "sum"), discount=("discount", "mean"))
+        .reset_index()
+        .sort_values(["revenue", "customer_name"], ascending=[False, True])
+    )
+    shown = by_customer.head(arguments["count"])
+    return ToolResult(
+        f"{len(by_customer)} {'customer has' if len(by_customer) == 1 else 'customers have'} bought your products; "
+        f"the {len(shown)} with the most revenue {'is' if len(shown) == 1 else 'are'} shown. "
+        f"Across all of your order lines the average discount is {frame['discount'].mean() * 100:.1f}%. "
+        "Orders, revenue and discount count only the lines for your own products, and each customer's average "
+        "discount is the mean of the discount on those lines.",
+        columns=[("Customer", "text"), ("Orders", "number"), ("Revenue", "money"), ("Average discount, %", "number")],
+        rows=[
+            [row["customer_name"], int(row["orders"]), row["revenue"], round(row["discount"] * 100, 1)]
+            for _, row in shown.iterrows()
+        ],
+    )
+
+
+def my_product_sales(supplier, arguments, role="supplier"):
+    """Supplier tool: this supplier's own products with units, revenue and orders, most revenue first, as a table and a bar chart. Supplier.product_revenue already limits it to this supplier's products."""
+    rows = supplier.product_revenue()
+    if not rows:
+        return ToolResult("You have no products yet.")
+    sold = [row for row in rows if row["orders"]]
+    if not sold:
+        return ToolResult(f"None of your {len(rows)} products has been ordered yet.")
+    shown = rows[:arguments["count"]]
+    chart = bar_figure(
+        pd.DataFrame(shown).iloc[::-1], "product_name", "revenue", f"Your top {len(shown)} products by revenue",
+        {"product_name": "Product", "revenue": "Revenue ($)"},
+        horizontal=True, trend=False, height=120 + 45 * len(shown),
+    )
+    return ToolResult(
+        f"You supply {len(rows)} {'product' if len(rows) == 1 else 'products'}, and {len(sold)} "
+        f"{'has' if len(sold) == 1 else 'have'} been ordered. Your best seller by revenue is {rows[0]['product_name']}.",
+        columns=[("Product", "text"), ("Units", "number"), ("Revenue", "money"), ("Orders", "number")],
+        rows=[[row["product_name"], int(row["units"]), row["revenue"], int(row["orders"])] for row in shown],
+        chart=chart,
+    )
+# endregion
+
+
 # region The registry
 # One Tool(...) per entry: name, description, kind, arguments, keywords, an example question, the
 # function that runs, and the button label and icon.
@@ -727,6 +790,16 @@ TOOL_LIST = [
          ["slowing down", "slowing", "not ordered", "lapsed", "stopped ordering", "who to contact", "who should i call", "going quiet"],
          "Which customers are slowing down?", slowing_customers,
          label="Slowing customers", method="A rule on order dates. No model.", where="agent/tools.py, slowing_customers(). buy_again.py, purchase_rhythm() is the same idea for one customer's products", icon="fa-user-clock", roles=("employee",)),
+    Tool("customers_who_buy_my_products", "The customers who buy your products, with their orders, revenue and average discount.", "read",
+         [Argument("count", "int", "How many customers, 1 to 50.", default=10, minimum=1, maximum=50)],
+         ["who buys", "who buys my products", "customers", "buyers", "top customers", "best customers", "discount", "average discount", "who orders"],
+         "Who buys my products?", customers_who_buy_my_products,
+         label="Who buys my products", method="A sum, a count and an average by customer, on this supplier's own order lines. No model.", where="agent/tools.py, customers_who_buy_my_products(). models.py, Supplier._order_lines_frame()", icon="fa-people-carry-box", roles=("supplier",)),
+    Tool("my_product_sales", "Your products with the units, revenue and orders for each, best seller first.", "read",
+         [Argument("count", "int", "How many products, 1 to 20.", default=10, minimum=1, maximum=20)],
+         ["my products", "best seller", "best selling", "top product", "top products", "product sales", "how are my products selling", "units sold"],
+         "How are my products selling?", my_product_sales,
+         label="My product sales", method="A sum and a sort on this supplier's own products. No model.", where="agent/tools.py, my_product_sales(). models.py, Supplier.product_revenue()", icon="fa-boxes-stacked", roles=("supplier",)),
     Tool("prepare_me_for_a_call", "A short brief about this customer for an employee about to phone them, written by the language model from the tools it calls.", "agent", [],
          ["prepare me for a call", "call brief", "before i call", "brief me", "prepare for a call", "phone this customer", "get ready for a call"],
          "Prepare me for a call with this customer.", prepare_me_for_a_call,
@@ -735,7 +808,7 @@ TOOL_LIST = [
 
 
 def enabled_tools(role):
-    """The registered tools that are switched on in TOOLS_ON and open to this role ("customer" or "employee"), in registry order."""
+    """The registered tools that are switched on in TOOLS_ON and open to this role ("customer", "employee" or "supplier"), in registry order."""
     return [tool for tool in TOOL_LIST if TOOLS_ON.get(tool.name, False) and role in tool.roles]
 
 

@@ -577,6 +577,11 @@ td form + form {
   color: var(--dt-employee-dark);
 }
 
+.dt-ask-working-supplier {
+  --dt-loader-color: var(--dt-supplier);
+  color: var(--dt-supplier-dark);
+}
+
 .dt-ask-working-text {
   font-style: italic;
 }

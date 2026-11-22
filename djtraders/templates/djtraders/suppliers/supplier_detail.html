@@ -6,6 +6,7 @@
       Info            -> _supplier_info.html
       Order History   -> _supplier_orders.html
       Product Revenue -> _supplier_products.html
+      Ask             -> the customer Ask tab partial (_customer_assistant_tab.html), only when can_ask (the supplier's own login)
 -->
 {% extends "common/base.html" %}
 
@@ -51,6 +52,16 @@
                 <i class="fa-solid fa-boxes-stacked dt-tab-icon me-1"></i> Product Revenue
             </button>
         </li>
+        {% if can_ask %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link dt-tab dt-tab-supplier" id="ask-tab" type="button" role="tab"
+                        data-bs-toggle="tab" data-bs-target="#ask-pane"
+                        aria-controls="ask-pane" aria-selected="false"
+                        data-url="{% url 'djtraders:supplier_ask' supplier.supplier_id %}">
+                    <i class="fa-solid fa-comments dt-tab-icon me-1"></i> Ask
+                </button>
+            </li>
+        {% endif %}
     </ul>
 
     <div class="tab-content">
@@ -62,6 +73,10 @@
              aria-labelledby="orders-tab" tabindex="0"></div>
         <div class="tab-pane fade" id="products-pane" role="tabpanel"
              aria-labelledby="products-tab" tabindex="0"></div>
+        {% if can_ask %}
+            <div class="tab-pane fade" id="ask-pane" role="tabpanel"
+                 aria-labelledby="ask-tab" tabindex="0"></div>
+        {% endif %}
     </div>
 
 {% endblock %}

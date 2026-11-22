@@ -57,7 +57,7 @@
                 </table>
             </details>
         {% endif %}
-        {% if tool and result.rows and not result.agent and not result.proposal %}
+        {% if tool and result.rows and not result.agent and not result.proposal and role != "supplier" %}
             <form class="ask-write-form d-flex flex-wrap gap-2 mt-3" method="post" action="{% url 'djtraders:customer_ask_write' customer.customer_id %}">
                 {% csrf_token %}
                 <input type="hidden" name="tool" value="{{ tool.name }}">

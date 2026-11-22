@@ -37,7 +37,7 @@
                 <span class="dt-actor dt-actor-code">Our code</span> <strong>Reading the arguments</strong>
                 {% if argument_rows %}
                     <div class="dt-subtle mb-1">Each argument is a typed input of <code>{{ tool.name }}</code>. Change one and run again to see how the answer changes.</div>
-                    <form class="ask-args-form" method="post" action="{% url 'djtraders:customer_ask_answer' customer.customer_id %}">
+                    <form class="ask-args-form" method="post" action="{% if role == "supplier" %}{% url 'djtraders:supplier_ask_answer' customer.supplier_id %}{% else %}{% url 'djtraders:customer_ask_answer' customer.customer_id %}{% endif %}">
                         {% csrf_token %}
                         <input type="hidden" name="tool" value="{{ tool.name }}">
                         {% for row in argument_rows %}

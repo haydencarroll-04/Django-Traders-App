@@ -40,6 +40,9 @@ ANSWER_INSTRUCTIONS = (
     "arithmetic of your own. Write plain sentences, with no lists, headings or bold. If no tool fits the question, say in one sentence what you can help with instead, "
     "and do not answer it from your own knowledge."
 )
+SUPPLIER_NOTE = (" The person asking is a supplier, a company that sells products to the wholesale company; they are not a "
+                 "customer. In the tool results, 'you' and 'your' mean this supplier and its own products, and the customers "
+                 "named are the wholesale company's customers who bought them.")
 EMPLOYEE_NOTE = (" The person asking is an employee looking at this customer's page: in the tool results, "
                  "'you' and 'your' mean the customer, so write about the customer, not to them.")
 
@@ -113,7 +116,7 @@ def answer_with_tools(customer, question, role, instructions, names=None, allow_
     # An agent tool is listed so the model can hand the question over to it, but it never runs inside the loop.
     handoffs = {tool.name: tool for tool in tools.enabled_tools(role) if tool.kind == "agent"}
     specs += [tool_spec(tool) for tool in handoffs.values() if names is None]
-    system = instructions + (EMPLOYEE_NOTE if role == "employee" else "")
+    system = instructions + {"employee": EMPLOYEE_NOTE, "supplier": SUPPLIER_NOTE}.get(role, "")
     messages = [{"role": "system", "content": system}]
     for turn in history or []:
         messages += [{"role": "user", "content": turn["question"]}, {"role": "assistant", "content": turn["answer"]}]

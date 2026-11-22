@@ -92,10 +92,12 @@ def _run(customer, tool, raw, steps, menu, role, ranking=None, chooser="", sourc
 
     if role == "employee":
         steps.append(("Customer", "the customer whose page you are on, not named in the question"))
+    elif role == "supplier":
+        steps.append(("Supplier", "taken from the login, not from the question; only this supplier's own products are read"))
     else:
         steps.append(("Customer", "taken from the login, not from the question"))
     result = tool.run(customer, cleaned, role)
-    reads = "read the order data" if role == "employee" else "read your orders"
+    reads = {"employee": "read the order data", "supplier": "read the orders for your products"}.get(role, "read your orders")
     done = "proposed a change and is waiting for confirmation" if result.proposal else f"{reads}; nothing was changed"
     steps.append(("Ran the tool", done))
     if tool.method:

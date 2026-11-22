@@ -19,7 +19,8 @@ def supplier_me(request):
         return redirect("djtraders:supplier_login")
 
     supplier = get_object_or_404(Supplier, pk=supplier_id)
-    return render(request, "djtraders/suppliers/supplier_detail.html", {"supplier": supplier})
+    # The Ask tab (the supplier assistant) is for the supplier's own login only; it is not shown to anyone else.
+    return render(request, "djtraders/suppliers/supplier_detail.html", {"supplier": supplier, "can_ask": True})
 
 
 def supplier_login_view(request):

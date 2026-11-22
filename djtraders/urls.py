@@ -272,6 +272,11 @@ supplier_info_url = path(
 supplier_orders_url = path(
     "suppliers/<int:supplier_id>/orders/", suppliers.supplier_orders, name="supplier_orders"
 )
+supplier_ask_url = path("suppliers/<int:supplier_id>/ask/", agent.supplier_ask, name="supplier_ask")
+supplier_ask_answer_url = path(
+    "suppliers/<int:supplier_id>/ask/answer/", agent.supplier_ask_answer, name="supplier_ask_answer"
+)
+supplier_ask_new_url = path("suppliers/<int:supplier_id>/ask/new/", agent.supplier_ask_new, name="supplier_ask_new")
 supplier_products_url = path(
     "suppliers/<int:supplier_id>/products/", suppliers.supplier_products, name="supplier_products"
 )
@@ -405,6 +410,9 @@ urlpatterns = [
     supplier_info_url,
     supplier_orders_url,
     supplier_products_url,
+    supplier_ask_url,
+    supplier_ask_answer_url,
+    supplier_ask_new_url,
     supplier_dashboard_url,
     supplier_monthly_chart_url,
     supplier_category_charts_url,
