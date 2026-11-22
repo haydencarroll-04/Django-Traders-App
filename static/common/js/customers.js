@@ -79,11 +79,13 @@ function ActivateYearDropdown($pane) {
         return;
     }
     function loadMonthly() {
-        $.get($select.data("url"), { year: $select.val() })
+        // trend: Module 4's choice of dashed line (the supplier dashboard has no such control, so it sends "year")
+        $.get($select.data("url"), { year: $select.val(), trend: $pane.find("#dashboard-trend").val() || "year" })
             .done(function (html) { $("#dashboard-monthly").html(html); })
             .fail(function () { $("#dashboard-monthly").text("Could not load the monthly chart."); });
     }
     $select.on("change", loadMonthly);
+    $pane.find("#dashboard-trend").on("change", loadMonthly);   // choose a trend line
     loadMonthly();
 }
 
@@ -108,3 +110,70 @@ function ActivateTopProductCharts($pane) {
     $year.on("change", loadTopProducts);
     $top.on("change", loadTopProducts);
 }
+
+
+// #region Revenue by Year card
+
+/**
+ * Customer dashboard: choosing a trend asks the server for the yearly chart with that trend line
+ * and puts it in #dashboard-annual.
+ * @param {jQuery} $pane - the tab pane that was just loaded
+ */
+function ActivateAnnualTrend($pane) {
+    const $select = $pane.find("#annual-trend");
+    if ($select.length === 0) {
+        return;
+    }
+
+    function HandleTrendChange() {
+        $.get($select.data("url"), { trend: $select.val() })
+            .done(function (html) { $("#dashboard-annual").html(html); })
+            .fail(function () { $("#dashboard-annual").text("Could not load the yearly chart."); });
+    }
+
+    $select.on("change", HandleTrendChange);   // choose a trend line
+}
+
+// #endregion
+
+
+// #region Bought Together card
+
+/**
+ * Recommendations tab, Bought Together card: choosing a product loads the chart of the products
+ * most often ordered with it into #pairs-chart (the first product loads straight away).
+ * @param {jQuery} $pane - the tab pane that was just loaded
+ */
+function ActivatePairsDropdown($pane) {
+    const $select = $pane.find("#pairs-product");
+    if ($select.length === 0) {
+        return;
+    }
+
+    function ShowPairsChart(html) {
+        $("#pairs-chart").html(html);
+    }
+
+    function ShowPairsChartError() {
+        $("#pairs-chart").text("Could not load the chart.");
+    }
+
+    /** Asks the server for the chosen product's top pairs (customer_pairs_chart). */
+    function LoadPairsChart() {
+        $.get($select.data("url"), { product: $select.val() })
+            .done(ShowPairsChart)
+            .fail(ShowPairsChartError);
+    }
+
+    function HandleProductChange() {
+        LoadPairsChart();
+    }
+
+    // #region Event wiring
+    // What the visitor does -> the function that runs.
+    $select.on("change", HandleProductChange);   // choose a product
+    LoadPairsChart();                            // the first product loads straight away
+    // #endregion
+}
+
+// #endregion

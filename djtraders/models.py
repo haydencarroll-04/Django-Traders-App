@@ -20,8 +20,11 @@ import plotly.graph_objects as go
 from django.db import models
 from django.db.models import Count, ExpressionWrapper, F, FloatField, Sum
 
+from . import ml
 from .charts import (
     CHART_COLORS,
+    TREND_COLORS,
+    TREND_NAMES,
     bar_figure,
     figure_html,
     line_figure,
@@ -255,6 +258,66 @@ class Customer(DashboardChartsMixin, models.Model):
         """Distinct years this customer has placed orders in, newest first."""
         years = self.order_set.filter(order_date__isnull=False).dates("order_date", "year")
         return sorted((d.year for d in years), reverse=True)
+
+    def annual_orders_plot(self, trend="year"):
+        """
+        Bar chart of this customer's total revenue for each year. trend picks the dashed line: "year" is a
+        straight line through the yearly bars; "line", "forest" and "average" add up that ml.py method's
+        twelve monthly values for each year (fitted to the whole monthly history), and "compare" draws all three.
+        A year that is only partly over, or has no orders for some months, still gets twelve months of line.
+        """
+        frame = self._order_lines_frame()
+        if frame.empty:
+            return None
+        annual = frame.groupby("year", as_index=False)["revenue"].sum()
+        years = list(annual["year"])
+        annual["year"] = annual["year"].astype(str)
+        trends = None
+        if trend != "year":
+            months = [pd.Timestamp(year, m, 1) for year in years for m in range(1, 13)]
+            methods = ml.FORECAST_METHODS if trend == "compare" else [trend]
+            trends = []
+            for method in methods:
+                values = ml.trend_line(frame, months, method)
+                if values is not None:
+                    yearly = [sum(values[i * 12:(i + 1) * 12]) for i in range(len(years))]
+                    trends.append((TREND_NAMES[method], yearly, TREND_COLORS[method]))
+        return bar_figure(
+            annual, "year", "revenue", "Revenue by year",
+            {"year": "Year", "revenue": "Revenue ($)"}, trends=trends or None,
+        )
+
+    def orders_placed_plot(self, year, trend="year"):
+        """
+        Bar chart of this customer's revenue for each month of one year, or None when that
+        year has no placed orders. Reindexing to months 1-12 keeps an empty month at $0.
+        trend picks the dashed line: "year" is a straight line through this year's twelve bars;
+        "line", "forest" and "average" draw that ml.py method fitted to the customer's whole
+        history (months after the last order are its forecast), and "compare" draws all three.
+        """
+        history = self._order_lines_frame()
+        frame = history[history["year"] == year]
+        if frame.empty:
+            return None
+        monthly = (
+            frame.groupby("month")["revenue"].sum()
+            .reindex(range(1, 13), fill_value=0)
+            .reset_index()
+        )
+        months = [pd.Timestamp(year, m, 1) for m in monthly["month"]]
+        monthly["month"] = [calendar.month_abbr[m] for m in monthly["month"]]
+        trends = None
+        if trend != "year":
+            methods = ml.FORECAST_METHODS if trend == "compare" else [trend]
+            trends = []
+            for method in methods:
+                values = ml.trend_line(history, months, method)
+                if values is not None:
+                    trends.append((TREND_NAMES[method], values, TREND_COLORS[method]))
+        return bar_figure(
+            monthly, "month", "revenue", f"Revenue by month, {year}",
+            {"month": "Month", "revenue": "Revenue ($)"}, trends=trends or None,
+        )
 
     @classmethod
     def search(cls, company_name="", contact_name="", contact_title="", city="", country=""):

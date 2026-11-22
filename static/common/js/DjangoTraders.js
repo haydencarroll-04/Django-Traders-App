@@ -112,6 +112,9 @@ function LoadPageTab($tabButton) {
             }
 
             ActivateYearDropdown($pane);
+            ActivateAnnualTrend($pane);
+            ActivatePairsDropdown($pane);
+            ActivateAskBox($pane);
             ActivateTopProductCharts($pane);
             ActivateBreakdownControls($pane);
             ActivateCustomerControls($pane);

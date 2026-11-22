@@ -202,3 +202,30 @@ try:
     from .local_settings import *  # noqa: F401,F403
 except ImportError:
     pass
+
+
+# region Language model for the assistant (agent/model.py)
+# region [WHY] the model settings come from agent_settings.py
+# agent/model.py reads AGENT_MODEL_URL, AGENT_MODEL_NAME, AGENT_MODEL_KEY and AGENT_MODEL_TIMEOUT from the
+# environment. Copying them in here means they are set every time the server starts, with no terminal
+# commands. They live in agent_settings.py, next to this file, because the key must never travel with the
+# code: .gitignore already lists agent_settings.py, and it is left out of every zip handed out. Without the
+# file, or with no key in it, nothing is set, and the assistant runs without a language model, as before.
+# A value already set in the terminal still wins (setdefault).
+# (Block supplied by the instructor for Module 4; see agent_settings.example.py for the template.)
+# endregion
+try:
+    from . import agent_settings
+except ImportError:
+    agent_settings = None
+if agent_settings is not None and getattr(agent_settings, "AGENT_MODEL_KEY", ""):
+    for name in (
+        "AGENT_MODEL_URL",
+        "AGENT_MODEL_NAME",
+        "AGENT_MODEL_KEY",
+        "AGENT_MODEL_TIMEOUT",
+    ):
+        value = getattr(agent_settings, name, "")
+        if value:
+            os.environ.setdefault(name, str(value))
+# endregion

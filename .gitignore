@@ -12,6 +12,7 @@ venv/
 db.sqlite3
 /staticfiles/
 local_settings.py
+DjangoTraders/agent_settings.py
 
 # Environment / secrets
 .env

@@ -29,7 +29,7 @@ stay keyed by order_id.
 """
 from django.urls import path
 
-from .views import customers, employees, landing, orders, products, suppliers
+from .views import agent, customers, employees, landing, orders, products, suppliers
 
 # NAMESPACE for every route below -- lets templates/reverse() use
 # "djtraders:customer_list" instead of a bare "customer_list", avoiding
@@ -53,6 +53,12 @@ customer_create_url = path("customers/create/", customers.customer_create, name=
 
 # <str:...>, not <int:...> -- Customer's primary key is a CharField
 # (e.g. "ALFKI"), which an int converter would reject.
+# GET /djtraders/customers/me/, employees/me/, suppliers/me/ -> the logged-in person's own page
+# (the ID comes from the session; these three must come before the <id> routes below them)
+customer_me_url = path("customers/me/", customers.customer_me, name="customer_me")
+employee_me_url = path("employees/me/", employees.employee_me, name="employee_me")
+supplier_me_url = path("suppliers/me/", suppliers.supplier_me, name="supplier_me")
+
 customer_detail_url = path(
     "customers/<str:customer_id>/", customers.customer_detail, name="customer_detail"
 )
@@ -201,6 +207,48 @@ customer_top_products_chart_url = path(
     "customers/<str:customer_id>/top-products-chart/",
     customers.customer_top_products_chart, name="customer_top_products_chart",
 )
+# GET /djtraders/customers/<id>/annual-chart/ -> customers.customer_annual_chart
+# (the revenue-by-year chart, M4)
+customer_annual_chart_url = path(
+    "customers/<str:customer_id>/annual-chart/",
+    customers.customer_annual_chart, name="customer_annual_chart",
+)
+
+# Module 4 -- Recommendations tab. recommendations/ returns the tab's cards;
+# pairs-chart/?product=Geitost returns just the chart the Bought Together dropdown asks for,
+# as an HTML fragment that replaces the old chart.
+customer_recommendations_url = path(
+    "customers/<str:customer_id>/recommendations/",
+    customers.customer_recommendations, name="customer_recommendations",
+)
+customer_pairs_chart_url = path(
+    "customers/<str:customer_id>/pairs-chart/",
+    customers.customer_pairs_chart, name="customer_pairs_chart",
+)
+
+# Module 4 -- Ask tab. ask/ returns the tab itself. ask/answer/ takes a question or a button
+# (POST) and returns the Answer and Tool Calls cards. ask/write/ asks the language model to
+# explain a result or draft a reorder note. ask/new/ forgets the earlier questions. ask/confirm/
+# carries out a change the assistant proposed, and only runs after the customer clicks Confirm.
+customer_ask_url = path(
+    "customers/<str:customer_id>/ask/", agent.customer_ask, name="customer_ask",
+)
+customer_ask_answer_url = path(
+    "customers/<str:customer_id>/ask/answer/",
+    agent.customer_ask_answer, name="customer_ask_answer",
+)
+customer_ask_write_url = path(
+    "customers/<str:customer_id>/ask/write/",
+    agent.customer_ask_write, name="customer_ask_write",
+)
+customer_ask_new_url = path(
+    "customers/<str:customer_id>/ask/new/",
+    agent.customer_ask_new, name="customer_ask_new",
+)
+customer_ask_confirm_url = path(
+    "customers/<str:customer_id>/ask/confirm/",
+    agent.customer_ask_confirm, name="customer_ask_confirm",
+)
 customer_info_url = path(
     "customers/<str:customer_id>/info/",
     customers.customer_info, name="customer_info",
@@ -307,6 +355,9 @@ urlpatterns = [
     customer_list_url,
     product_list_url,
     customer_create_url,
+    customer_me_url,
+    employee_me_url,
+    supplier_me_url,
     customer_detail_url,
     order_detail_url,
     login_url,
@@ -336,6 +387,14 @@ urlpatterns = [
     order_delete_url,
     customer_dashboard_url,
     customer_monthly_chart_url,
+    customer_annual_chart_url,
+    customer_recommendations_url,
+    customer_pairs_chart_url,
+    customer_ask_url,
+    customer_ask_answer_url,
+    customer_ask_write_url,
+    customer_ask_new_url,
+    customer_ask_confirm_url,
     customer_category_charts_url,
     customer_top_products_chart_url,
     customer_info_url,

@@ -12,6 +12,16 @@ from ..models import Supplier
 from .access import supplier_access_denied
 
 
+def supplier_me(request):
+    """The logged-in supplier's own page, at suppliers/me/: the ID comes from the session. Without a supplier login it goes to the login."""
+    supplier_id = request.session.get("supplier_id")
+    if not supplier_id:
+        return redirect("djtraders:supplier_login")
+
+    supplier = get_object_or_404(Supplier, pk=supplier_id)
+    return render(request, "djtraders/suppliers/supplier_detail.html", {"supplier": supplier})
+
+
 def supplier_login_view(request):
     """
     Supplier login: pick a company from a dropdown and enter the shared password
@@ -30,7 +40,7 @@ def supplier_login_view(request):
         )
         if supplier is not None:
             request.session["supplier_id"] = supplier.supplier_id
-            return redirect("djtraders:supplier_detail", supplier_id=supplier.supplier_id)
+            return redirect("djtraders:supplier_me")
         error = "Incorrect supplier/password combination."
 
     suppliers = Supplier.objects.order_by("company_name")
@@ -47,12 +57,11 @@ def supplier_detail(request, supplier_id):
     """
     The supplier page shell: a header and a tab control (Dashboard, Info,
     Order History, Product Revenue), each tab a partial loaded by AJAX like the customer page.
-    A visitor goes to the supplier login; a supplier asking for another
-    supplier's page is sent back to their own.
+    A visitor goes to the supplier login; a logged-in supplier is sent to
+    supplier_me, even for their own ID; an employee may open any supplier.
     """
-    logged_in_supplier_id = request.session.get("supplier_id")
-    if logged_in_supplier_id and logged_in_supplier_id != supplier_id:
-        return redirect("djtraders:supplier_detail", supplier_id=logged_in_supplier_id)
+    if request.session.get("supplier_id"):
+        return redirect("djtraders:supplier_me")
     if supplier_access_denied(request, supplier_id):
         return redirect("djtraders:supplier_login")
     supplier = get_object_or_404(Supplier, pk=supplier_id)

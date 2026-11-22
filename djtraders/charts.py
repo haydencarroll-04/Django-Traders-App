@@ -23,6 +23,11 @@ from plotly.colors import qualitative
 # endregion
 CHART_COLORS = qualitative.Set3
 
+# The dashed trend lines of the Revenue charts, one per ml.py method: the name in the legend and a
+# color that stays distinct from the bars.
+TREND_NAMES = {"line": "Straight line", "forest": "Random forest", "average": "3-month average"}
+TREND_COLORS = {"line": "#444444", "forest": "#d55e00", "average": "#0072b2"}
+
 
 def lines_frame(lines, extra=None):
     """
@@ -89,7 +94,7 @@ def _color_map(names):
 
 
 def bar_figure(data, category, value, title, labels, color_names=None,
-               horizontal=False, height=None, trend=True, text=None, hover=None):
+               horizontal=False, height=None, trend=True, text=None, hover=None, trends=None):
     """
     Builds one bar chart with Plotly Express: a bar per row of data, each bar its
     own color (CHART_COLORS) and labeled with its value, plus (trend=True) a
@@ -107,6 +112,9 @@ def bar_figure(data, category, value, title, labels, color_names=None,
     text (one string per bar, with <br> for line breaks). height is always
     explicit: left unset, Plotly sizes to its container, and inside an
     equal-height card the chart would collapse.
+
+    trends (Module 4) replaces the straight line with other lines: a list of
+    (name, values, color), one value per bar -- see TREND_NAMES and ml.py.
     """
     colors = _color_map(data[category] if color_names is None else color_names)
     names = list(data[category])
@@ -128,13 +136,14 @@ def bar_figure(data, category, value, title, labels, color_names=None,
         hovertemplate="%{customdata}<extra></extra>" if hover is not None else tip,
     )
 
-    if trend and len(values) >= 2:
+    prefix = "" if value == "quantity" else "$"
+    if trends is None and trend and len(values) >= 2:
         slope, intercept = np.polyfit(np.arange(len(values)), values, 1)
-        fitted = list(np.maximum(slope * np.arange(len(values)) + intercept, 0))
-        prefix = "" if value == "quantity" else "$"
-        line = {"mode": "lines", "name": "Trend", "line": {"color": "#444444", "width": 2, "dash": "dash"},
-                "hovertemplate": "Trend: " + prefix + "%{y:,.0f}<extra></extra>"}
-        figure.add_scatter(**({"x": fitted, "y": names} if horizontal else {"x": names, "y": fitted}), **line)
+        trends = [("Trend", list(np.maximum(slope * np.arange(len(values)) + intercept, 0)), "#444444")]
+    for trend_name, trend_values, trend_color in trends or []:
+        line = {"mode": "lines", "name": trend_name, "line": {"color": trend_color, "width": 2, "dash": "dash"},
+                "hovertemplate": trend_name + ": " + prefix + "%{y:,.0f}<extra></extra>"}
+        figure.add_scatter(**({"x": trend_values, "y": names} if horizontal else {"x": names, "y": trend_values}), **line)
 
     # Stretch the value axis past the longest bar so the labels fit; long labels
     # ("$56,526 (10.7%)") need more room than short ones.

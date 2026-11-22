@@ -75,7 +75,7 @@
                         {# current_customer (djtraders/session_context.py) is None when no customer's logged in. #}
                         {% if current_customer %}
                               {# The logged-in customer's name doubles as a link to their own customer page, so every page has a way home for them. #}
-                              <a href="{% url 'djtraders:customer_detail' current_customer.customer_id %}"
+                              <a href="{% url 'djtraders:customer_me' %}"
                                  class="text-decoration-none d-inline-block rounded-2 px-2 py-1 dt-hover-shadow"
                                  title="Go to my customer page">
                                     <span class="dt-icon">
@@ -93,7 +93,7 @@
                         {# current_employee (djtraders/session_context.py) is None when nobody's logged in. #}
                         {% if current_employee %}
                               {# Same pattern as the customer and supplier names: the logged-in employee's name links to their own page. #}
-                              <a href="{% url 'djtraders:employee_detail' current_employee.employee_id %}"
+                              <a href="{% url 'djtraders:employee_me' %}"
                                  class="text-decoration-none d-inline-block rounded-2 px-2 py-1 dt-hover-shadow"
                                  title="Go to my employee page">
                                     <span class="dt-icon-employee">
@@ -110,7 +110,7 @@
                         {% endif %}
                         {# current_supplier (djtraders/session_context.py) is None when no supplier's logged in. #}
                         {% if current_supplier %}
-                              <a href="{% url 'djtraders:supplier_detail' current_supplier.supplier_id %}"
+                              <a href="{% url 'djtraders:supplier_me' %}"
                                  class="text-decoration-none d-inline-block rounded-2 px-2 py-1 dt-hover-shadow"
                                  title="Go to my supplier page">
                                     <span class="dt-icon-supplier">
@@ -188,6 +188,7 @@
             <script src="{% versioned_static 'common/js/employees.js' %}"></script>
             <script src="{% versioned_static 'common/js/orders.js' %}"></script>
             <script src="{% versioned_static 'common/js/suppliers.js' %}"></script>
+    <script src="{% versioned_static 'common/js/agent.js' %}"></script>
             {# A child template calls whichever DataTables activation function its own table needs here -- after all the JS files, so that function already exists, e.g. MakeListDataTable(). #}
             {% block scripts %}
             {% endblock %}

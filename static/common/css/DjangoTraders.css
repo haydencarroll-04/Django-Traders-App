@@ -493,3 +493,113 @@ td form + form {
 .dt-heading-balance {
   text-wrap: balance;
 }
+
+
+/* ---- Module 4: the Ask tab and the Recommendations tab (from DjangoTraders M4) ---- */
+
+/* The Ask tab (the assistant). The catalog of tools scrolls inside its card. */
+.dt-catalog-scroll {
+  max-height: 40rem;
+  overflow-y: auto;
+}
+
+/* The TF-IDF similarity bars on the Tool Calls card: a native <progress> per tool. */
+.dt-similarity-name {
+  width: 11rem;
+}
+
+.dt-similarity-score {
+  width: 2.5rem;
+}
+
+.dt-similarity-bar {
+  height: 1rem;
+  accent-color: var(--bs-secondary);
+}
+
+.dt-similarity-chosen {
+  accent-color: var(--bs-success);
+}
+
+/* Text a language model wrote keeps its line breaks; a box sets it apart from the tool's own result. */
+.dt-ai-text {
+  white-space: pre-line;
+}
+
+.dt-ai-box {
+  border-left: 4px solid var(--dt-customer, #2e75b6);
+  background-color: #f6f8fb;
+  padding: 0.75rem 1rem;
+  border-radius: 0.25rem;
+}
+
+/* What was sent to the model, shown on the Tool Calls card. */
+.dt-ai-sent {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  background-color: #f2f2f2;
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  margin-bottom: 0;
+}
+
+/* The plain line shown while the assistant works (a loader of your own can replace it). */
+.dt-ask-working {
+  color: #555;
+  font-style: italic;
+}
+
+/* Who did each stage of an answer: you, the AI (the language model) or our code. */
+.dt-actor {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 1rem;
+  padding: 0.05rem 0.5rem;
+  vertical-align: middle;
+}
+
+.dt-actor-ai {
+  background-color: #efe6fb;
+  color: #5b2a86;
+}
+
+.dt-actor-code {
+  background-color: #e3eefa;
+  color: #1f4e79;
+}
+
+.dt-actor-you {
+  background-color: #ececec;
+  color: #333;
+}
+
+/* The check of the AI's text: each number and product name it wrote, marked found or not found. */
+mark.dt-found {
+  background-color: #d4f0db;
+  padding: 0 0.15em;
+  border-radius: 0.2rem;
+}
+
+mark.dt-not-found {
+  background-color: #ffd966;
+  outline: 1px solid #b38600;
+  padding: 0 0.15em;
+  border-radius: 0.2rem;
+}
+
+.dt-check {
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.dt-check-ok {
+  background-color: #d4f0db;
+  color: #1e5631;
+}
+
+.dt-check-flagged {
+  background-color: #ffd966;
+  color: #5c4400;
+}

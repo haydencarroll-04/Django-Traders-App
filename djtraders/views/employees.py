@@ -14,6 +14,16 @@ from ..models import Employee
 from .access import employee_access_denied
 
 
+def employee_me(request):
+    """The logged-in employee's own page, at employees/me/: the ID comes from the session. A visitor goes to the login."""
+    viewer_id = request.session.get("current_user")
+    if not viewer_id:
+        return redirect("djtraders:login")
+
+    employee = get_object_or_404(Employee, pk=viewer_id)
+    return render(request, "djtraders/employees/employee_detail.html", {"employee": employee})
+
+
 def _you_label(request, employee):
     """"You" when the viewer is looking at their own page, otherwise the employee's first name."""
     viewer_id = request.session["current_user"]
@@ -41,7 +51,7 @@ def login_view(request):
         employee = Employee.authenticate(employee_id, password)
         if employee is not None:
             request.session["current_user"] = employee.employee_id
-            return redirect("djtraders:employee_detail", employee_id=employee.employee_id)
+            return redirect("djtraders:employee_me")
         error = "Incorrect employee/password combination."
 
     employees = Employee.objects.order_by("last_name", "first_name")
@@ -61,14 +71,14 @@ def employee_detail(request, employee_id):
     and a tab control (Dashboard, Employee Info and, for a manager, Employees).
     Each tab is a partial loaded by AJAX, the same pattern as the customer and
     supplier pages. A visitor who is not an employee goes to the employee login;
-    an employee asking for someone else's page goes back to their own, unless
-    they are a manager.
+    an employee asking for their own page, or for someone else's without being a
+    manager, goes to employee_me.
     """
     viewer_id = request.session.get("current_user")
     if not viewer_id:
         return redirect("djtraders:login")
-    if employee_access_denied(request, employee_id):
-        return redirect("djtraders:employee_detail", employee_id=viewer_id)
+    if viewer_id == employee_id or employee_access_denied(request, employee_id):
+        return redirect("djtraders:employee_me")
 
     employee = get_object_or_404(Employee, pk=employee_id)
     return render(request, "djtraders/employees/employee_detail.html", {"employee": employee})
