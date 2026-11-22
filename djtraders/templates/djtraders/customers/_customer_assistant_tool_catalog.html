@@ -6,6 +6,7 @@ Tools the Assistant May Use
     <div class="dt-subtle mb-2">Click an example to put it in the question box, or press Run.</div>
     <div class="dt-subtle mb-2"><strong>Where the AI is:</strong> a language model reads a typed question, chooses the tools and writes the answer, and can explain a result or draft a note from it. The tools themselves are Python functions; some use machine learning.</div>
 
+    <div class="dt-subtle mb-1"><i class="fa-solid fa-arrows-up-down me-1" aria-hidden="true"></i>This list scrolls: {{ menu|length }} tools in {{ tool_groups|length }} groups.</div>
     <div class="dt-catalog-scroll">
         {% for group in tool_groups %}
             <section class="mb-3" aria-labelledby="group-{{ forloop.counter }}">

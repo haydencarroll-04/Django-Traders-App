@@ -501,6 +501,23 @@ td form + form {
 .dt-catalog-scroll {
   max-height: 40rem;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8a94a6 #e9ecef;
+}
+
+/* macOS hides scrollbars until you scroll, so the list looked cut off; keep this one visible. */
+.dt-catalog-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.dt-catalog-scroll::-webkit-scrollbar-track {
+  background: #e9ecef;
+  border-radius: 5px;
+}
+
+.dt-catalog-scroll::-webkit-scrollbar-thumb {
+  background: #8a94a6;
+  border-radius: 5px;
 }
 
 /* The TF-IDF similarity bars on the Tool Calls card: a native <progress> per tool. */
