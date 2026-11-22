@@ -28,6 +28,17 @@ def history_key(customer_id, request):
     return f"ask_history_{customer_id}_{asking_role(request)}"
 
 
+def voice_outcome(outcome, customer, role):
+    """Rewords the tools an answer shows (the menu, the chosen tool, the model's calls) for this role, so an employee reads the customer's name where a customer reads "your"."""
+    if outcome.get("menu"):
+        outcome["menu"] = tools.voiced(outcome["menu"], customer, role)
+    if outcome.get("tool"):
+        outcome["tool"] = outcome["tool"].voiced(customer, role)
+    for call in (outcome.get("agent") or {}).get("calls", []):
+        if call.get("tool"):
+            call["tool"] = call["tool"].voiced(customer, role)
+
+
 def asking_role(request):
     """"employee" when an employee is logged in, otherwise "customer": the role whose tools the assistant may use."""
     return "employee" if request.session.get("current_user") else "customer"
@@ -44,8 +55,8 @@ def customer_ask(request, customer_id):
     context = {
         "customer": customer,
         "history_length": HISTORY_LENGTH,
-        "menu": tools.enabled_tools(asking_role(request)),
-        "tool_groups": tools.tool_groups(tools.enabled_tools(asking_role(request))),
+        "menu": tools.voiced(tools.enabled_tools(asking_role(request)), customer, asking_role(request)),
+        "tool_groups": tools.tool_groups(tools.voiced(tools.enabled_tools(asking_role(request)), customer, asking_role(request))),
         "role": asking_role(request),
         "max_length": MAX_QUESTION_LENGTH,
     }
@@ -78,6 +89,7 @@ def customer_ask_answer(request, customer_id):
         example = request.POST.get("example", "").strip()[:MAX_QUESTION_LENGTH]
         label = f"Run {tool_name}: \"{example}\"" if example and not raw else f"({'form' if raw else 'button'}) {tool_name}"
         outcome.update({"customer": customer, "question": label, "role": asking_role(request)})
+        voice_outcome(outcome, customer, asking_role(request))
         return render(request, "djtraders/customers/_customer_assistant_answer.html", outcome)
 
     question = request.POST.get("question", "").strip()
@@ -94,6 +106,7 @@ def customer_ask_answer(request, customer_id):
         request.session[key] = (history + [{"question": question, "answer": outcome["agent"]["text"]}])[-HISTORY_LENGTH:]
     outcome.update({"customer": customer, "question": question, "role": asking_role(request),
                     "history_used": len(history)})
+    voice_outcome(outcome, customer, asking_role(request))
     return render(request, "djtraders/customers/_customer_assistant_answer.html", outcome)
 
 

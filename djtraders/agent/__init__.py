@@ -94,7 +94,7 @@ def _run(customer, tool, raw, steps, menu, role, ranking=None, chooser="", sourc
         steps.append(("Customer", "the customer whose page you are on, not named in the question"))
     else:
         steps.append(("Customer", "taken from the login, not from the question"))
-    result = tool.run(customer, cleaned)
+    result = tool.run(customer, cleaned, role)
     reads = "read the order data" if role == "employee" else "read your orders"
     done = "proposed a change and is waiting for confirmation" if result.proposal else f"{reads}; nothing was changed"
     steps.append(("Ran the tool", done))
@@ -197,7 +197,7 @@ def sales_representative(customer):
 def _default_facts(customer, name, role):
     """One tool's result with its default arguments, as the plain text the model reads (writer.facts_text)."""
     tool = tools.get_tool(name, role)
-    return writer.facts_text(tool, tool.run(customer, {argument.name: argument.default for argument in tool.arguments}))
+    return writer.facts_text(tool, tool.run(customer, {argument.name: argument.default for argument in tool.arguments}, role))
 
 
 def write_about(customer, tool_name, kind, role="customer", raw=None):

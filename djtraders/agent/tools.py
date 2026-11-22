@@ -26,7 +26,7 @@ never offered to the matcher, and cannot be called even if its name is guessed.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pandas as pd
 import plotly.express as px
@@ -58,6 +58,34 @@ TOOLS_ON = {
 
 # The most of one product the assistant may put in the cart in one confirmed request.
 MAX_CART_QUANTITY = 20
+
+
+# region [WHY] one voice per role
+# A customer reads "you" and "your" in an answer; an employee looking at that customer's page reads the
+# customer's name. Each tool builds its sentences with a Voice, so the wording for both comes from one place
+# instead of two copies of every sentence. The numbers never change, only who the sentence is about.
+# endregion
+def possessive(name):
+    """The name as a possessive: "Around the Horn's", "Alfreds Futterkiste'", "Bon app's" (an apostrophe on the end gets an s)."""
+    if name.endswith("'") or name.endswith("\u2019"):
+        return name + "s"
+    return name + "'" if name.lower().endswith("s") else name + "'s"
+
+
+class Voice:
+    """
+    Who an answer is about. For a customer it picks the first sentence it is given ("you", "your"); for an
+    employee it picks the second, which names the customer. name and its possessive (own) are for building that second sentence.
+    """
+
+    def __init__(self, customer, role):
+        self.employee = role == "employee"
+        self.name = customer.company_name
+        self.own = possessive(customer.company_name)
+
+    def pick(self, to_customer, about_customer):
+        """to_customer when a customer is asking, about_customer when an employee is."""
+        return about_customer if self.employee else to_customer
 
 
 # region Tool, Argument and result shapes
@@ -97,8 +125,17 @@ class Tool:
     label: str = ""
     icon: str = "fa-wand-magic-sparkles"
     roles: tuple = ("customer", "employee")
+    staff: dict = None  # {"description", "example", "method"} worded about the customer; {name} and {own} (the possessive) fill in
     method: str = ""  # what technique the tool uses, in plain words, and whether it is machine learning
     where: str = ""  # where to read the code, and the [CONCEPT] to search for
+
+    def voiced(self, customer, role):
+        """This tool as the page shows it to this role: for an employee, a copy whose example, description and method name the customer (the staff wording), else the tool itself."""
+        if role != "employee" or not self.staff:
+            return self
+        voice = Voice(customer, role)
+        words = {key: text.format(name=voice.name, own=voice.own) for key, text in self.staff.items()}
+        return replace(self, **words)
 
     @property
     def technique(self):
@@ -207,11 +244,13 @@ def clean_arguments(tool, raw):
 
 
 # region Read tools
-def my_top_products(customer, arguments):
+def my_top_products(customer, arguments, role="customer"):
     """The customer's top products by revenue: a sentence, a table and a horizontal bar chart."""
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     if frame.empty:
-        return ToolResult("You have no placed orders yet, so there is nothing to rank.")
+        return ToolResult(voice.pick("You have no placed orders yet, so there is nothing to rank.",
+                                     f"{voice.name} has no placed orders yet, so there is nothing to rank."))
     count = arguments["count"]
     top = (
         frame.groupby("product_name", as_index=False)
@@ -221,70 +260,80 @@ def my_top_products(customer, arguments):
     )
     # Horizontal bars list the first row at the bottom, so the chart gets the rows reversed.
     chart = bar_figure(
-        top.iloc[::-1], "product_name", "revenue", f"Your top {len(top)} products by revenue",
+        top.iloc[::-1], "product_name", "revenue", voice.pick(f"Your top {len(top)} products by revenue", f"{voice.own} top {len(top)} products by revenue"),
         {"product_name": "Product", "revenue": "Revenue ($)"},
         horizontal=True, trend=False, height=120 + 45 * len(top),
     )
     return ToolResult(
-        f"Your top product is {top.iloc[0]['product_name']}. Here are your top {len(top)} by revenue.",
+        voice.pick(f"Your top product is {top.iloc[0]['product_name']}. Here are your top {len(top)} by revenue.",
+                   f"{voice.own} top product is {top.iloc[0]['product_name']}. Here are their top {len(top)} by revenue."),
         columns=[("Product", "text"), ("Quantity", "number"), ("Revenue", "money")],
         rows=top[["product_name", "quantity", "revenue"]].values.tolist(),
         chart=chart,
     )
 
 
-def my_spend_by_year(customer, arguments):
+def my_spend_by_year(customer, arguments, role="customer"):
     """The customer's revenue by year, reusing the Dashboard's chart."""
+    voice = Voice(customer, role)
     chart = customer.annual_orders_plot()
     if chart is None:
-        return ToolResult("You have no placed orders yet, so there is no spending to show.")
+        return ToolResult(voice.pick("You have no placed orders yet, so there is no spending to show.",
+                                     f"{voice.name} has no placed orders yet, so there is no spending to show."))
     frame = customer._order_lines_frame()
     yearly = frame.groupby("year")["revenue"].sum()
     best = int(yearly.idxmax())
     return ToolResult(
-        f"Your highest-spending year was {best}, at ${yearly.max():,.2f}.",
+        voice.pick(f"Your highest-spending year was {best}, at ${yearly.max():,.2f}.",
+                   f"{voice.own} highest-spending year was {best}, at ${yearly.max():,.2f}."),
         columns=[("Year", "text"), ("Revenue", "money")],
         rows=[[str(int(year)), revenue] for year, revenue in yearly.items()],
         chart=chart,
     )
 
 
-def recommend_for_me(customer, arguments):
+def recommend_for_me(customer, arguments, role="customer"):
     """Products the customer has not bought that turn up in orders with products they have."""
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     if frame.empty:
-        return ToolResult("You have no placed orders yet, so I have nothing to base a suggestion on.")
+        return ToolResult(voice.pick("You have no placed orders yet, so I have nothing to base a suggestion on.",
+                                     f"{voice.name} has no placed orders yet, so I have nothing to base a suggestion on."))
     recommended = recommendations.recommend_for(
         frame, recommendations.all_scored_pairs(), top=arguments["count"],
         on_sale=recommendations.on_sale_names(),
     )
     if recommended.empty:
-        return ToolResult("I could not find any products to suggest from your orders.")
+        return ToolResult(voice.pick("I could not find any products to suggest from your orders.",
+                                     f"I could not find any products to suggest from {voice.own} orders."))
     return ToolResult(
-        f"Here are {len(recommended)} products you might like, each with the product you buy that it goes with. "
+        voice.pick(f"Here are {len(recommended)} products you might like, each with the product you buy that it goes with. ",
+                   f"Here are {len(recommended)} products {voice.name} might like, each with the product they buy that it goes with. ") +
         "Lift says how much more often it turns up in orders that hold that product than in orders in general.",
-        columns=[("Product", "text"), ("Because you bought", "text"), ("Lift", "number"), ("Orders together", "number")],
+        columns=[("Product", "text"), (voice.pick("Because you bought", "Because they bought"), "text"), ("Lift", "number"), ("Orders together", "number")],
         rows=recommended[["product_name", "because", "lift", "orders_together"]].round(2).values.tolist(),
     )
 
 
-def buy_again_for_me(customer, arguments):
+def buy_again_for_me(customer, arguments, role="customer"):
     """Products the customer buys on a rhythm whose usual gap has passed (buy_again.py): a rule on their own dates, not a model."""
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     if frame.empty:
-        return ToolResult("You have no placed orders yet, so I cannot see what you buy regularly.")
+        return ToolResult(voice.pick("You have no placed orders yet, so I cannot see what you buy regularly.",
+                                     f"{voice.name} has no placed orders yet, so I cannot see what they buy regularly."))
     due = buy_again.due_again(
         frame, buy_again.latest_order_date(), on_sale=recommendations.on_sale_names(), top=arguments["count"]
     )
     if due.empty:
         return ToolResult(
-            f"Nothing looks due. I only look at products you have ordered on at least {buy_again.MIN_ORDERS} "
-            "different orders, and none of them is past its usual gap."
+            f"Nothing looks due. I only look at products {voice.pick('you have', voice.name + ' has')} ordered on at least "
+            f"{buy_again.MIN_ORDERS} different orders, and none of them is past its usual gap."
         )
     return ToolResult(
-        f"{len(due)} {'product' if len(due) == 1 else 'products'} you order regularly "
+        f"{len(due)} {'product' if len(due) == 1 else 'products'} {voice.pick('you order', voice.name + ' orders')} regularly "
         f"{'is' if len(due) == 1 else 'are'} past the usual gap. The gap is the median number "
-        "of days between your orders of that product, so it is a guide, not a promise.",
+        f"of days between {voice.pick('your', voice.own)} orders of that product, so it is a guide, not a promise.",
         columns=[("Product", "text"), ("Orders", "number"), ("Usual days between", "number"), ("Days since last", "number")],
         rows=[
             [row["product_name"], int(row["orders"]), round(row["usual_days"]), int(row["days_since"])]
@@ -301,11 +350,12 @@ def buy_again_for_me(customer, arguments):
 # reach it. Most of what an agent does is this kind of tool; ML only goes in where a
 # question needs a prediction or a pattern (recommend_for_me, my_segment, forecast_my_spending).
 # endregion
-def my_recent_orders(customer, arguments):
+def my_recent_orders(customer, arguments, role="customer"):
     """The customer's newest orders, newest first: a plain lookup, no ML or AI. The Orders tab shows the same history."""
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     if frame.empty:
-        return ToolResult("You have no placed orders yet.")
+        return ToolResult(voice.pick("You have no placed orders yet.", f"{voice.name} has no placed orders yet."))
     orders = (
         frame.groupby("order_id")
         .agg(order_date=("order_date", "first"), items=("product_name", "nunique"), total=("revenue", "sum"))
@@ -313,8 +363,8 @@ def my_recent_orders(customer, arguments):
         .head(arguments["count"])
     )
     return ToolResult(
-        f"Your {len(orders)} most recent orders, newest first. This is a plain lookup of your order history, "
-        "with no AI or machine learning involved; the Orders tab has the full history.",
+        f"{voice.pick('Your', voice.own)} {len(orders)} most recent orders, newest first. This is a plain lookup of "
+        f"{voice.pick('your', voice.own)} order history, with no AI or machine learning involved; the Orders tab has the full history.",
         columns=[("Order", "text"), ("Date", "text"), ("Products", "number"), ("Total", "money")],
         rows=[
             [f"#{order_id}", row["order_date"].strftime("%b %d, %Y"), int(row["items"]), row["total"]]
@@ -324,22 +374,24 @@ def my_recent_orders(customer, arguments):
 
 
 FORECAST_WORDS = {
-    "line": "A straight line through your monthly revenue (linear regression)",
-    "forest": "A random forest fitted to your monthly revenue",
+    "line": "A straight line through {whose} monthly revenue (linear regression)",
+    "forest": "A random forest fitted to {whose} monthly revenue",
     "average": "The average of your last three months (not a fitted model)",
 }
 
 
-def forecast_my_spending(customer, arguments):
+def forecast_my_spending(customer, arguments, role="customer"):
     """A forecast of the customer's monthly revenue by a straight line, a random forest or a recent average (ml.forecast_monthly)."""
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     if frame.empty:
-        return ToolResult("You have no placed orders yet, so I cannot forecast.")
+        return ToolResult(voice.pick("You have no placed orders yet, so I cannot forecast.",
+                                     f"{voice.name} has no placed orders yet, so I cannot forecast."))
     months, method = arguments["months"], arguments["method"]
     history, forecast = ml.forecast_monthly(frame, months, method)
     if forecast is None:
         return ToolResult(
-            f"You have {len(history)} months of orders; I need at least "
+            f"{voice.pick('You have', voice.name + ' has')} {len(history)} months of orders; I need at least "
             f"{ml.MIN_FORECAST_MONTHS} before a forecast means anything."
         )
     shown = pd.concat([
@@ -357,7 +409,8 @@ def forecast_my_spending(customer, arguments):
     figure.update_yaxes(rangemode="tozero", tickprefix="$")
     last = history["month"].iloc[-1].strftime("%B %Y")
     return ToolResult(
-        f"{FORECAST_WORDS[method]} puts the next {months} months after your "
+        f"{FORECAST_WORDS[method].format(whose=voice.pick('your', voice.own))} puts the next {months} months after "
+        f"{voice.pick('your', 'their')} "
         f"last order ({last}) at about ${forecast['revenue'].mean():,.0f} a month. "
         "It is a guide, not a promise: it cannot see one-off orders. Ask again with another method "
         "(a straight line, a random forest or a recent average) to compare.",
@@ -368,21 +421,24 @@ def forecast_my_spending(customer, arguments):
     )
 
 
-def my_segment(customer, arguments):
+def my_segment(customer, arguments, role="customer"):
     """Which k-means group the customer falls in, with the group's averages and a scatter chart."""
+    voice = Voice(customer, role)
     everyone = recommendations.all_order_lines()
     if customer.company_name not in set(everyone["customer_name"]):
-        return ToolResult("You have no placed orders yet, so I cannot place you in a group.")
+        return ToolResult(voice.pick("You have no placed orders yet, so I cannot place you in a group.",
+                                     f"{voice.name} has no placed orders yet, so I cannot place them in a group."))
     table = ml.customer_segments(everyone)
     mine = table.loc[customer.company_name]
     group = table[table["segment"] == mine["segment"]]
 
     # Every other customer is drawn as an unnamed grey dot; only this customer is highlighted.
+    mine_label = voice.pick("You", voice.name)
     plotted = table.assign(who="Other customers")
-    plotted.loc[customer.company_name, "who"] = "You"
+    plotted.loc[customer.company_name, "who"] = mine_label
     figure = px.scatter(
         plotted.sort_values("who"), x="orders", y="spend", color="who", log_x=True, log_y=True,
-        color_discrete_map={"Other customers": "lightgray", "You": CHART_COLORS[3]},
+        color_discrete_map={"Other customers": "lightgray", mine_label: CHART_COLORS[3]},
         title="Orders and spend, every customer", height=380,
         labels={"orders": "Orders placed (log scale)", "spend": "Total spend, $ (log scale)", "who": ""},
     )
@@ -390,12 +446,12 @@ def my_segment(customer, arguments):
     # The legend sits above the plot, so the dots get the whole width of the card.
     figure.update_layout(legend={"orientation": "h", "yanchor": "bottom", "y": 1.0, "xanchor": "left", "x": 0})
     return ToolResult(
-        f"You are in the “{mine['segment']}” group, with {len(group) - 1} other customers. "
+        f"{voice.pick('You are', voice.name + ' is')} in the “{mine['segment']}” group, with {len(group) - 1} other customers. "
         "The groups come from k-means on how often, how much and how recently customers buy.",
         columns=[("", "text"), ("Orders", "number"), ("Spend", "money"), ("Days since last order", "number")],
         rows=[
-            ["You", int(mine["orders"]), mine["spend"], int(mine["days_since_last"])],
-            ["Your group, average", round(group["orders"].mean()), group["spend"].mean(),
+            [mine_label, int(mine["orders"]), mine["spend"], int(mine["days_since_last"])],
+            [voice.pick("Your group, average", f"{voice.own} group, average"), round(group["orders"].mean()), group["spend"].mean(),
              round(group["days_since_last"].mean())],
         ],
         chart=figure_html(figure),
@@ -408,28 +464,30 @@ def my_segment(customer, arguments):
     )
 
 
-def unusual_orders(customer, arguments):
+def unusual_orders(customer, arguments, role="customer"):
     """
     Orders whose total is more than n standard deviations above the customer's
     average order: a rule, not a model. Needs at least 5 orders to have an average
     worth comparing to.
     """
+    voice = Voice(customer, role)
     frame = customer._order_lines_frame()
     totals = frame.groupby("order_id").agg(order_date=("order_date", "first"), total=("revenue", "sum"))
     if len(totals) < 5:
-        return ToolResult(f"You have {len(totals)} orders; I need at least 5 to say what is usual for you.")
+        return ToolResult(voice.pick(f"You have {len(totals)} orders; I need at least 5 to say what is usual for you.",
+                                     f"{voice.name} has {len(totals)} orders; I need at least 5 to say what is usual for them."))
     n = arguments["deviations"]
     mean, spread = totals["total"].mean(), totals["total"].std()
     totals["deviations"] = (totals["total"] - mean) / spread
     flagged = totals[totals["deviations"] > n].sort_values("deviations", ascending=False)
     if flagged.empty:
         return ToolResult(
-            f"None of your {len(totals)} orders is more than {n:g} standard deviations above "
-            f"your average of ${mean:,.2f}."
+            f"None of {voice.pick('your', voice.own)} {len(totals)} orders is more than {n:g} standard deviations above "
+            f"{voice.pick('your', 'their')} average of ${mean:,.2f}."
         )
     return ToolResult(
-        f"{len(flagged)} of your {len(totals)} orders are more than {n:g} standard deviations above "
-        f"your average of ${mean:,.2f}.",
+        f"{len(flagged)} of {voice.pick('your', voice.own)} {len(totals)} orders are more than {n:g} standard deviations above "
+        f"{voice.pick('your', 'their')} average of ${mean:,.2f}.",
         columns=[("Order", "text"), ("Date", "text"), ("Total", "money"), ("Deviations", "number")],
         rows=[
             [f"#{order_id}", row["order_date"].strftime("%b %d, %Y"), row["total"], round(row["deviations"], 1)]
@@ -440,7 +498,7 @@ def unusual_orders(customer, arguments):
 
 
 # region Write tool
-def add_to_cart(customer, arguments):
+def add_to_cart(customer, arguments, role="customer"):
     """
     Proposes adding a product to the customer's cart. Nothing is changed here: the
     result carries a proposal, and the page shows it with a Confirm button that posts
@@ -472,7 +530,7 @@ def check_cart_request(product, quantity, already_in_cart):
 
 
 # region Employee tools (starter stubs for Assignment 4)
-def suggest_for_customer(customer, arguments):
+def suggest_for_customer(customer, arguments, role="customer"):
     """Employee tool: the products to suggest to the customer whose page is open, each with the product it goes with. Same pairs as recommend_for_me, worded for an employee."""
     frame = customer._order_lines_frame()
     if frame.empty:
@@ -503,7 +561,7 @@ def _similarity_details(company_name):
     ]
 
 
-def customers_like_this_one(customer, arguments):
+def customers_like_this_one(customer, arguments, role="customer"):
     """
     Employee tool (machine learning, unsupervised): the products bought by the customers whose orders are most like
     this customer's that this customer has not bought yet. It is the Customers Like You card (views/customers.py)
@@ -549,7 +607,7 @@ MIN_SLOWING_ORDERS = 5
 SLOWING_SHOWN = 10
 
 
-def slowing_customers(customer, arguments):
+def slowing_customers(customer, arguments, role="customer"):
     """
     Employee tool (a rule, no model): the customers who have not ordered for at least arguments["gaps"] of their own
     usual gaps. It follows purchase_rhythm in buy_again.py, but asks the question of whole customers instead of one
@@ -600,7 +658,7 @@ def slowing_customers(customer, arguments):
     )
 
 
-def prepare_me_for_a_call(customer, arguments):
+def prepare_me_for_a_call(customer, arguments, role="customer"):
     """Employee tool: the call brief. The language model gathers what it needs and writes; see call_brief.py."""
     # Imported here because call_brief.py uses the planner, which uses this registry.
     from .call_brief import prepare_call_brief
@@ -615,22 +673,22 @@ TOOL_LIST = [
     Tool("my_top_products", "Your best-selling products by revenue.", "read",
          [Argument("count", "int", "How many products, 1 to 10.", default=5, minimum=1, maximum=10)],
          ["top product", "best product", "best selling", "favourite", "favorite", "most bought", "top", "top products", "best seller", "buy the most", "best seller", "best sellers"],
-         "What are my top 3 products?", my_top_products, label="Top products", method="A sum and a sort. No model.", where="agent/tools.py, my_top_products()", icon="fa-trophy"),
+         "What are my top 3 products?", my_top_products, label="Top products", method="A sum and a sort. No model.", where="agent/tools.py, my_top_products()", icon="fa-trophy", staff={"description": '{own} best-selling products by revenue.', "example": 'What are {own} top 3 products?'}),
     Tool("my_spend_by_year", "Your revenue for each year.", "read", [],
          ["by year", "per year", "each year", "yearly", "annual", "spend by year", "spending by year", "over the years", "over the year"],
-         "How much did I spend each year?", my_spend_by_year, label="Spend by year", method="A sum by year. No model.", where="agent/tools.py, my_spend_by_year()", icon="fa-chart-column"),
+         "How much did I spend each year?", my_spend_by_year, label="Spend by year", method="A sum by year. No model.", where="agent/tools.py, my_spend_by_year()", icon="fa-chart-column", staff={"description": '{own} revenue for each year.', "example": 'How much did {name} spend each year?'}),
     Tool("recommend_for_me", "New items that go with what you already buy.", "read",
          [Argument("count", "int", "How many products, 1 to 10.", default=5, minimum=1, maximum=10)],
          ["recommend", "suggest", "might like", "should i try", "something new", "might enjoy", "products i would like"],
-         "What should I try next?", recommend_for_me, label="Suggestions", method="Association analysis: counts and ratios (lift). Nothing is trained.", where="recommendations.py, recommend_for(). Search [CONCEPT] confidence and lift", icon="fa-thumbs-up"),
+         "What should I try next?", recommend_for_me, label="Suggestions", method="Association analysis: counts and ratios (lift). Nothing is trained.", where="recommendations.py, recommend_for(). Search [CONCEPT] confidence and lift", icon="fa-thumbs-up", staff={"description": 'New items that go with what {name} already buys.', "example": 'What should {name} try next?'}),
     Tool("buy_again", "Products you order regularly that are due to be ordered again.", "read",
          [Argument("count", "int", "How many products, 1 to 10.", default=5, minimum=1, maximum=10)],
          ["buy again", "order again", "reorder", "re-order", "running low", "due for", "restock", "time to order"],
-         "What am I due to buy again?", buy_again_for_me, label="Buy again", method="A rule on your own order dates. No model.", where="buy_again.py, purchase_rhythm() and due_again()", icon="fa-rotate"),
+         "What am I due to buy again?", buy_again_for_me, label="Buy again", method="A rule on your own order dates. No model.", where="buy_again.py, purchase_rhythm() and due_again()", icon="fa-rotate", staff={"description": 'Products {name} orders regularly that are due to be ordered again.', "example": 'What is {name} due to buy again?', "method": 'A rule on {own} order dates. No model.'}),
     Tool("my_recent_orders", "Your newest orders, newest first.", "read",
          [Argument("count", "int", "How many orders, 1 to 10.", default=5, minimum=1, maximum=10)],
          ["recent order", "latest order", "last order", "order history", "previous order", "past order", "my orders", "orders i placed", "newest order"],
-         "Show my 3 most recent orders.", my_recent_orders, label="Recent orders", method="A sort by date. No model.", where="agent/tools.py, my_recent_orders(). Search [CONCEPT] a tool does not have to be AI or ML", icon="fa-clock-rotate-left"),
+         "Show my 3 most recent orders.", my_recent_orders, label="Recent orders", method="A sort by date. No model.", where="agent/tools.py, my_recent_orders(). Search [CONCEPT] a tool does not have to be AI or ML", icon="fa-clock-rotate-left", staff={"description": '{own} newest orders, newest first.', "example": 'Show {own} 3 most recent orders.'}),
     Tool("forecast_my_spending", "A forecast of your monthly spending by a straight line, a random forest or a recent average.", "read",
          [Argument("months", "int", "How many months ahead, 1 to 12.", default=3, minimum=1, maximum=12),
           Argument("method", "choice", "line, forest or average.", default="line",
@@ -639,15 +697,15 @@ TOOL_LIST = [
                             "average": "average", "moving average": "average", "recent average": "average"})],
          ["forecast", "predict", "next month", "future", "going to spend", "will i spend", "spend soon", "how much will",
           "random forest", "straight line", "recent average"],
-         "Forecast my spending for the next 6 months.", forecast_my_spending, label="Forecast", method="Machine learning (supervised): a model fitted to your months. The recent average is a plain average, for comparison.", where="ml.py, forecast_monthly(). Search [CONCEPT] linear regression and [CONCEPT] random forest", icon="fa-chart-line"),
+         "Forecast my spending for the next 6 months.", forecast_my_spending, label="Forecast", method="Machine learning (supervised): a model fitted to your months. The recent average is a plain average, for comparison.", where="ml.py, forecast_monthly(). Search [CONCEPT] linear regression and [CONCEPT] random forest", icon="fa-chart-line", staff={"description": 'A forecast of {own} monthly spending by a straight line, a random forest or a recent average.', "example": 'Forecast {own} spending for the next 6 months.', "method": 'Machine learning (supervised): a model fitted to {own} months. The recent average is a plain average, for comparison.'}),
     Tool("my_segment", "Which group of similar customers you are in.", "read", [],
          ["segment", "group", "what kind of customer", "customers like me", "which type", "tier"],
-         "Which customer segment am I in?", my_segment, label="My group", method="Machine learning (unsupervised): k-means clustering.", where="ml.py, customer_segments(). Search [CONCEPT] k-means", icon="fa-users"),
+         "Which customer segment am I in?", my_segment, label="My group", method="Machine learning (unsupervised): k-means clustering.", where="ml.py, customer_segments(). Search [CONCEPT] k-means", icon="fa-users", staff={"description": 'Which group of similar customers {name} is in.', "example": 'Which customer segment is {name} in?'}),
     Tool("unusual_orders", "Orders much bigger than your usual.", "read",
          [Argument("deviations", "float", "Standard deviations above your average, 1 to 4.",
                    default=2.0, minimum=1, maximum=4)],
          ["unusual", "outlier", "odd order", "biggest order", "abnormal", "unexpected", "standard deviation", "standard deviations"],
-         "Show orders more than 2 standard deviations above my usual.", unusual_orders, label="Unusual orders", method="Statistics: standard deviations above your average. No model.", where="agent/tools.py, unusual_orders()", icon="fa-triangle-exclamation"),
+         "Show orders more than 2 standard deviations above my usual.", unusual_orders, label="Unusual orders", method="Statistics: standard deviations above your average. No model.", where="agent/tools.py, unusual_orders()", icon="fa-triangle-exclamation", staff={"description": 'Orders much bigger than {own} usual.', "example": 'Show orders more than 2 standard deviations above {own} usual.', "method": 'Statistics: standard deviations above {own} average. No model.'}),
     Tool("add_to_cart", "Puts a product in your cart, after you confirm.", "write",
          [Argument("product", "product", "Name one of the products on sale."),
           Argument("quantity", "int", f"How many, 1 to {MAX_CART_QUANTITY}.", default=1,
@@ -689,6 +747,11 @@ TOOL_GROUPS = [
     ("Changes data", "Asks you to confirm before anything changes."),
     ("The agent (AI)", "A language model calls tools and writes; the code checks its text."),
 ]
+
+
+def voiced(menu, customer, role):
+    """The menu as the page shows it to this role: for an employee, each shared tool's example, description and method name the customer (Tool.voiced)."""
+    return [tool.voiced(customer, role) for tool in menu]
 
 
 def tool_groups(menu):

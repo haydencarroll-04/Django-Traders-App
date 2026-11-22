@@ -167,7 +167,7 @@ def _run_call(customer, role, menu, call, name, outcome):
     if errors:
         record["errors"] = errors
         return "The tool was not run: " + " ".join(errors)
-    result = tool.run(customer, cleaned)
+    result = tool.run(customer, cleaned, role)
     record["result"] = result
     if result.proposal:
         outcome["proposal"] = record
