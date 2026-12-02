@@ -562,10 +562,10 @@ td form + form {
 
 /* The loader shown in the Answer card while the assistant works (markup: the #ask-loader-template in
    _customer_assistant_tab.html; agent.js, ShowWorking, copies it in and the answer or an error replaces it).
-   The animation is a pure-CSS loader in the style of css-loaders.com: three bars that rise and fall in turn,
-   drawn with one element and three background gradients. It is colored by the side of the app that is asking. */
+   The animation is a pure-CSS spinning beach ball: one element drawn with a conic gradient (the wedges) and two
+   radial gradients (the highlight and the center cap), turned by a keyframe rotation. The text is colored by the
+   side of the app that is asking. */
 .dt-ask-working {
-  --dt-loader-color: var(--dt-customer);
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -573,12 +573,10 @@ td form + form {
 }
 
 .dt-ask-working-employee {
-  --dt-loader-color: var(--dt-employee);
   color: var(--dt-employee-dark);
 }
 
 .dt-ask-working-supplier {
-  --dt-loader-color: var(--dt-supplier);
   color: var(--dt-supplier-dark);
 }
 
@@ -588,22 +586,20 @@ td form + form {
 
 .dt-loader {
   flex: none;
-  width: 2.25rem;
+  width: 2.5rem;
   aspect-ratio: 1;
-  --dt-loader-bar: no-repeat linear-gradient(var(--dt-loader-color) 0 0);
+  border-radius: 50%;
+  /* Six wedges like a beach ball, with a soft highlight and a white cap in the middle where they meet. */
   background:
-    var(--dt-loader-bar) 0% 50%,
-    var(--dt-loader-bar) 50% 50%,
-    var(--dt-loader-bar) 100% 50%;
-  background-size: 20% 100%;
-  animation: dt-loader-bars 1s infinite linear;
+    radial-gradient(circle at 50% 50%, #fff 0 12%, transparent 13%),
+    radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.55), transparent 45%),
+    conic-gradient(#e63946 0 60deg, #fff 0 120deg, #2a9df4 0 180deg, #fff 0 240deg, #ffd23f 0 300deg, #fff 0 360deg);
+  box-shadow: inset -0.15rem -0.2rem 0.3rem rgb(0 0 0 / 0.25), 0 0.1rem 0.25rem rgb(0 0 0 / 0.2);
+  animation: dt-loader-spin 1s infinite linear;
 }
 
-@keyframes dt-loader-bars {
-  20% { background-position: 0% 0%, 50% 50%, 100% 50%; }
-  40% { background-position: 0% 100%, 50% 0%, 100% 50%; }
-  60% { background-position: 0% 50%, 50% 100%, 100% 0%; }
-  80% { background-position: 0% 50%, 50% 50%, 100% 100%; }
+@keyframes dt-loader-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* Visitors who ask their device for less motion get a slower animation. */
